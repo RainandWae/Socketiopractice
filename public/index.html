@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Socket.IO Practice</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        border-radius: 0;
+      }
+
+      body {
+        margin: 0;
+        padding: 24px;
+        background: #ffffff;
+        color: #000000;
+        font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+        font-size: 14px;
+        line-height: 1.4;
+      }
+
+      main {
+        max-width: 640px;
+        margin: 0 auto;
+        border: 1px solid #000000;
+      }
+
+      header {
+        border-bottom: 1px solid #000000;
+        padding: 12px;
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      section {
+        padding: 12px;
+      }
+
+      #log {
+        height: 360px;
+        overflow-y: auto;
+        border-bottom: 1px solid #000000;
+      }
+
+      .row {
+        display: flex;
+        gap: 12px;
+      }
+
+      input {
+        flex: 1;
+        min-width: 0;
+        padding: 8px;
+        border: 1px solid #000000;
+        background: #ffffff;
+        color: #000000;
+        font: inherit;
+      }
+
+      input:focus {
+        outline: 2px solid #000000;
+        outline-offset: -4px;
+      }
+
+      button {
+        padding: 8px 16px;
+        border: 1px solid #000000;
+        background: #000000;
+        color: #ffffff;
+        font: inherit;
+        cursor: pointer;
+      }
+
+      button:hover {
+        background: #ffffff;
+        color: #000000;
+      }
+
+      button:disabled {
+        cursor: not-allowed;
+        background: #ffffff;
+        color: #000000;
+        border-style: dashed;
+      }
+
+      .msg {
+        border: 1px solid #000000;
+        padding: 8px;
+        margin-bottom: 12px;
+        max-width: 80%;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+
+      .msg:last-child {
+        margin-bottom: 0;
+      }
+
+      .msg.out {
+        background: #000000;
+        color: #ffffff;
+        margin-left: auto;
+      }
+
+      .msg .who {
+        display: block;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        font-size: 11px;
+        margin-bottom: 4px;
+      }
+
+      .note {
+        text-align: center;
+        border: 1px dashed #000000;
+        padding: 8px;
+        margin-bottom: 12px;
+      }
+
+      .hidden {
+        display: none;
+      }
+    </style>
+  </head>
+
+  <body>
+    <main>
+      <header>
+        <span>SOCKET.IO PRACTICE</span>
+        <span id="status">OFFLINE</span>
+      </header>
+
+      <section id="join">
+        <form class="row" id="join-form">
+          <input id="user-id" placeholder="your user id" autocomplete="off" required />
+          <button type="submit">JOIN</button>
+        </form>
+      </section>
+
+      <div id="chat" class="hidden">
+        <div id="log"></div>
+
+        <section>
+          <form id="send-form">
+            <div class="row" style="margin-bottom: 12px">
+              <input id="to-user-id" placeholder="recipient user id" autocomplete="off" required />
+            </div>
+            <div class="row">
+              <input id="text" placeholder="message" autocomplete="off" required />
+              <button type="submit">SEND</button>
+            </div>
+          </form>
+        </section>
+      </div>
+    </main>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+      const socket = io();
+
+      const status = document.getElementById("status");
+      const join = document.getElementById("join");
+      const chat = document.getElementById("chat");
+      const log = document.getElementById("log");
+      const joinForm = document.getElementById("join-form");
+      const sendForm = document.getElementById("send-form");
+      const userIdInput = document.getElementById("user-id");
+      const toUserIdInput = document.getElementById("to-user-id");
+      const textInput = document.getElementById("text");
+
+      let userId = null;
+
+      function append(node) {
+        log.append(node);
+        log.scrollTop = log.scrollHeight;
+      }
+
+      function addMessage(who, text, direction) {
+        const message = document.createElement("div");
+        message.className = `msg ${direction}`;
+
+        const label = document.createElement("span");
+        label.className = "who";
+        label.textContent = who;
+
+        message.append(label, document.createTextNode(text));
+        append(message);
+      }
+
+      function addNote(text) {
+        const note = document.createElement("div");
+        note.className = "note";
+        note.textContent = text;
+        append(note);
+      }
+
+      joinForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+
+        userId = userIdInput.value.trim();
+
+        if (!userId) {
+          return;
+        }
+
+        socket.emit("user:join", { userId });
+
+        join.classList.add("hidden");
+        chat.classList.remove("hidden");
+        status.textContent = `ONLINE / ${userId}`;
+        addNote(`joined as ${userId}`);
+        toUserIdInput.focus();
+      });
+
+      sendForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+
+        const toUserId = toUserIdInput.value.trim();
+        const text = textInput.value.trim();
+
+        if (!toUserId || !text) {
+          return;
+        }
+
+        socket.emit("message:send", { toUserId, text });
+        addMessage(`to ${toUserId}`, text, "out");
+
+        textInput.value = "";
+        textInput.focus();
+      });
+
+      socket.on("message:receive", ({ fromUserId, text }) => {
+        addMessage(fromUserId, text, "in");
+      });
+
+      socket.on("connect", () => {
+        if (!userId) {
+          status.textContent = "CONNECTED";
+          return;
+        }
+
+        socket.emit("user:join", { userId });
+        status.textContent = `ONLINE / ${userId}`;
+        addNote("reconnected");
+      });
+
+      socket.on("disconnect", () => {
+        status.textContent = "OFFLINE";
+
+        if (userId) {
+          addNote("disconnected");
+        }
+      });
+    </script>
+  </body>
+</html>

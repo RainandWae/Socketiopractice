@@ -1,5 +1,6 @@
 import express from "express";
 import { createServer } from "node:http";
+import { join } from "node:path";
 import { Server } from "socket.io";
 import {
   ClientToServerEvents,
@@ -23,9 +24,7 @@ const io = new Server<
   },
 });
 
-app.get("/", (_request, response) => {
-  response.send("Socket.IO server is running");
-});
+app.use(express.static(join(__dirname, "..", "public")));
 
 io.on("connection", (socket) => {
   console.log(`socket connected: ${socket.id}`);
