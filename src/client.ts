@@ -54,7 +54,11 @@ async function promptForMessage(): Promise<void> {
     return promptForMessage();
   }
 
-  socket.emit("message:send", { toUserId, text });
+  socket.emit("message:send", { toUserId, text }, (result) => {
+    if (!result.ok) {
+      console.log(`not sent: ${result.error}`);
+    }
+  });
 
   return promptForMessage();
 }

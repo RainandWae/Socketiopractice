@@ -36,18 +36,18 @@ io.on("connection", (socket) => {
     console.log(`${userId} joined`);
   });
 
-  socket.on("message:send", ({ toUserId, text }) => {
+  socket.on("message:send", ({ toUserId, text }, acknowledge) => {
     const fromUserId = socket.data.userId;
 
     if (!fromUserId) {
-      console.log("message blocked: user has not joined yet");
+      acknowledge({ ok: false, error: "you have not joined yet" });
       return;
     }
 
     const toSocketId = onlineUsers.get(toUserId);
 
     if (!toSocketId) {
-      console.log(`message blocked: ${toUserId} is not online`);
+      acknowledge({ ok: false, error: `${toUserId} is not online` });
       return;
     }
 
@@ -56,6 +56,8 @@ io.on("connection", (socket) => {
       toUserId,
       text,
     });
+
+    acknowledge({ ok: true });
   });
 
   socket.on("disconnect", () => {

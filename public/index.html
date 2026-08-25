@@ -104,6 +104,12 @@
         margin-left: auto;
       }
 
+      .msg.out.failed {
+        background: #ffffff;
+        color: #000000;
+        border-style: dashed;
+      }
+
       .msg .who {
         display: block;
         text-transform: uppercase;
@@ -187,6 +193,8 @@
 
         message.append(label, document.createTextNode(text));
         append(message);
+
+        return message;
       }
 
       function addNote(text) {
@@ -194,6 +202,15 @@
         note.className = "note";
         note.textContent = text;
         append(note);
+      }
+
+      function markFailed(message, error) {
+        const reason = document.createElement("span");
+        reason.className = "who";
+        reason.textContent = `not sent — ${error}`;
+
+        message.classList.add("failed");
+        message.append(reason);
       }
 
       joinForm.addEventListener("submit", (event) => {
@@ -224,8 +241,13 @@
           return;
         }
 
-        socket.emit("message:send", { toUserId, text });
-        addMessage(`to ${toUserId}`, text, "out");
+        const message = addMessage(`to ${toUserId}`, text, "out");
+
+        socket.emit("message:send", { toUserId, text }, (result) => {
+          if (!result.ok) {
+            markFailed(message, result.error);
+          }
+        });
 
         textInput.value = "";
         textInput.focus();
