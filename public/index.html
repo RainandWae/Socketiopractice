@@ -122,6 +122,14 @@
         margin-bottom: 4px;
       }
 
+      #typing {
+        min-height: 15px;
+        padding: 8px 12px 0;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        font-size: 11px;
+      }
+
       .note {
         text-align: center;
         border: 1px dashed #000000;
@@ -151,6 +159,7 @@
 
       <div id="chat" class="hidden">
         <div id="log"></div>
+        <div id="typing"></div>
 
         <section>
           <form id="send-form">
@@ -179,8 +188,16 @@
       const userIdInput = document.getElementById("user-id");
       const toUserIdInput = document.getElementById("to-user-id");
       const textInput = document.getElementById("text");
+      const typing = document.getElementById("typing");
+
+      const TYPING_STOP_DELAY = 1500;
+      const TYPING_EXPIRY = 3000;
+
+      const typists = new Map();
 
       let userId = null;
+      let typingTimer = null;
+      let announcedTo = null;
 
       function append(node) {
         log.append(node);
@@ -217,6 +234,56 @@
         message.append(reason);
       }
 
+      function typingPayload(toUserId) {
+        return toUserId ? { toUserId } : {};
+      }
+
+      function startTyping() {
+        if (announcedTo === null) {
+          announcedTo = toUserIdInput.value.trim();
+          socket.emit("typing:start", typingPayload(announcedTo));
+        }
+
+        clearTimeout(typingTimer);
+        typingTimer = setTimeout(stopTyping, TYPING_STOP_DELAY);
+      }
+
+      function stopTyping() {
+        if (announcedTo === null) {
+          return;
+        }
+
+        socket.emit("typing:stop", typingPayload(announcedTo));
+        announcedTo = null;
+        clearTimeout(typingTimer);
+      }
+
+      function renderTypists() {
+        const names = [...typists.keys()];
+        const verb = names.length === 1 ? "is" : "are";
+
+        typing.textContent = names.length ? `${names.join(", ")} ${verb} typing...` : "";
+      }
+
+      function setTypist(fromUserId, isTyping) {
+        clearTimeout(typists.get(fromUserId));
+
+        if (isTyping) {
+          // expire on our own if the stop event never arrives
+          typists.set(
+            fromUserId,
+            setTimeout(() => {
+              typists.delete(fromUserId);
+              renderTypists();
+            }, TYPING_EXPIRY),
+          );
+        } else {
+          typists.delete(fromUserId);
+        }
+
+        renderTypists();
+      }
+
       joinForm.addEventListener("submit", (event) => {
         event.preventDefault();
 
@@ -234,6 +301,11 @@
         addNote(`joined as ${userId}`);
         toUserIdInput.focus();
       });
+
+      textInput.addEventListener("input", startTyping);
+
+      // switching recipient mid-sentence: tell the old audience we stopped
+      toUserIdInput.addEventListener("input", stopTyping);
 
       sendForm.addEventListener("submit", (event) => {
         event.preventDefault();
@@ -255,6 +327,8 @@
           }
         });
 
+        stopTyping();
+
         textInput.value = "";
         textInput.focus();
       });
@@ -264,6 +338,10 @@
         const sender = isPrivate ? `${fromUserId} (private)` : fromUserId;
 
         addMessage(sender, text, "in", isPrivate);
+      });
+
+      socket.on("typing:update", ({ fromUserId, isTyping }) => {
+        setTypist(fromUserId, isTyping);
       });
 
       socket.on("connect", () => {

@@ -33,6 +33,22 @@ app.use(express.static(join(__dirname, "..", "public")));
 io.on("connection", (socket) => {
   log.connected(socket.id);
 
+  // one rule for both messages and typing: named recipient goes to their room,
+  // no recipient goes to everyone else in the public room
+  const audienceFor = (toUserId?: string) =>
+    toUserId ? io.to(userRoom(toUserId)) : socket.to(PUBLIC_ROOM);
+
+  const relayTyping = (toUserId: string | undefined, isTyping: boolean): void => {
+    const fromUserId = socket.data.userId;
+
+    if (!fromUserId) {
+      return;
+    }
+
+    audienceFor(toUserId).emit("typing:update", { fromUserId, isTyping });
+    log.typing(fromUserId, toUserId, isTyping);
+  };
+
   socket.on("user:join", ({ userId }) => {
     socket.data.userId = userId;
     socket.join([userRoom(userId), PUBLIC_ROOM]);
@@ -56,7 +72,7 @@ io.on("connection", (socket) => {
     if (!toUserId) {
       const audience = await io.in(PUBLIC_ROOM).fetchSockets();
 
-      socket.to(PUBLIC_ROOM).emit("message:receive", {
+      audienceFor(toUserId).emit("message:receive", {
         scope: "public",
         fromUserId,
         text,
@@ -74,7 +90,7 @@ io.on("connection", (socket) => {
       return;
     }
 
-    io.to(userRoom(toUserId)).emit("message:receive", {
+    audienceFor(toUserId).emit("message:receive", {
       scope: "private",
       fromUserId,
       text,
@@ -83,6 +99,10 @@ io.on("connection", (socket) => {
     log.delivered(fromUserId, toUserId);
     acknowledge({ ok: true });
   });
+
+  socket.on("typing:start", ({ toUserId }) => relayTyping(toUserId, true));
+
+  socket.on("typing:stop", ({ toUserId }) => relayTyping(toUserId, false));
 
   socket.on("disconnect", () => {
     const userId = socket.data.userId;

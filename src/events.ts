@@ -14,6 +14,11 @@ export type ServerToClientEvents = {
   "message:receive": (
       message: IncomingMessage
   ) => void;
+  "typing:update": (
+      update: {
+        fromUserId: string;
+        isTyping: boolean
+      }) => void;
 };
 
 export type ClientToServerEvents = {
@@ -28,6 +33,14 @@ export type ClientToServerEvents = {
       },
       acknowledge: (result: SendResult) => void
   ) => void;
+  "typing:start": (
+      payload: {
+        toUserId?: string
+      }) => void;
+  "typing:stop": (
+      payload: {
+        toUserId?: string
+      }) => void;
 };
 
 export type InterServerEvents = Record<string, never>;

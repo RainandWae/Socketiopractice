@@ -20,6 +20,9 @@ export const log = {
   delivered: (fromUserId: string, toUserId: string): void =>
     write("private", `${fromUserId} -> ${toUserId}`),
 
+  typing: (fromUserId: string, toUserId: string | undefined, isTyping: boolean): void =>
+    write("typing", `${fromUserId} ${isTyping ? "started" : "stopped"} -> ${toUserId ?? "everyone"}`),
+
   rejected: (who: string, reason: string): void =>
     write("rejected", `${who}: ${reason}`),
 
