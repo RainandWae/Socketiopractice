@@ -30,6 +30,23 @@ const io = new Server<
 
 app.use(express.static(join(__dirname, "..", "public")));
 
+// one user can hold several sockets, so collapse them to a unique sorted roster
+const onlineUserIds = async (): Promise<string[]> => {
+  const sockets = await io.in(PUBLIC_ROOM).fetchSockets();
+  const userIds = sockets
+    .map((remote) => remote.data.userId)
+    .filter((userId): userId is string => Boolean(userId));
+
+  return [...new Set(userIds)].sort();
+};
+
+const broadcastPresence = async (): Promise<void> => {
+  const userIds = await onlineUserIds();
+
+  io.to(PUBLIC_ROOM).emit("users:update", { userIds });
+  log.online(userIds);
+};
+
 io.on("connection", (socket) => {
   log.connected(socket.id);
 
@@ -49,11 +66,12 @@ io.on("connection", (socket) => {
     log.typing(fromUserId, toUserId, isTyping);
   };
 
-  socket.on("user:join", ({ userId }) => {
+  socket.on("user:join", async ({ userId }) => {
     socket.data.userId = userId;
-    socket.join([userRoom(userId), PUBLIC_ROOM]);
+    await socket.join([userRoom(userId), PUBLIC_ROOM]);
 
     log.joined(userId, socket.id);
+    await broadcastPresence();
   });
 
   socket.on("message:send", async ({ toUserId, text }, acknowledge) => {
@@ -104,7 +122,7 @@ io.on("connection", (socket) => {
 
   socket.on("typing:stop", ({ toUserId }) => relayTyping(toUserId, false));
 
-  socket.on("disconnect", () => {
+  socket.on("disconnect", async () => {
     const userId = socket.data.userId;
 
     if (userId) {
@@ -112,6 +130,7 @@ io.on("connection", (socket) => {
     }
 
     log.disconnected(socket.id);
+    await broadcastPresence();
   });
 });
 

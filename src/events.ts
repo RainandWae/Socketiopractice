@@ -14,6 +14,10 @@ export type ServerToClientEvents = {
   "message:receive": (
       message: IncomingMessage
   ) => void;
+  "users:update": (
+      update: {
+        userIds: string[]
+      }) => void;
   "typing:update": (
       update: {
         fromUserId: string;

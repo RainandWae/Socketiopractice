@@ -33,6 +33,11 @@ socket.on("message:receive", ({ scope, fromUserId, text }) => {
   console.log(`\n${sender}: ${text}`);
 });
 
+socket.on("users:update", ({ userIds }) => {
+  console.log(`
+online: ${userIds.join(", ")}`);
+});
+
 socket.on("disconnect", () => {
   console.log("disconnected from server");
 });

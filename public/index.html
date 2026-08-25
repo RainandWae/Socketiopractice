@@ -122,6 +122,32 @@
         margin-bottom: 4px;
       }
 
+      #users {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 12px;
+        border-bottom: 1px solid #000000;
+      }
+
+      .user {
+        padding: 4px 8px;
+        border: 1px solid #000000;
+        background: #ffffff;
+        color: #000000;
+        font: inherit;
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        cursor: pointer;
+      }
+
+      .user:hover,
+      .user.selected {
+        background: #000000;
+        color: #ffffff;
+      }
+
       #typing {
         min-height: 15px;
         padding: 8px 12px 0;
@@ -158,6 +184,7 @@
       </section>
 
       <div id="chat" class="hidden">
+        <div id="users"></div>
         <div id="log"></div>
         <div id="typing"></div>
 
@@ -189,6 +216,7 @@
       const toUserIdInput = document.getElementById("to-user-id");
       const textInput = document.getElementById("text");
       const typing = document.getElementById("typing");
+      const users = document.getElementById("users");
 
       const TYPING_STOP_DELAY = 1500;
       const TYPING_EXPIRY = 3000;
@@ -196,6 +224,7 @@
       const typists = new Map();
 
       let userId = null;
+      let onlineUserIds = [];
       let typingTimer = null;
       let announcedTo = null;
 
@@ -232,6 +261,38 @@
 
         message.classList.add("failed");
         message.append(reason);
+      }
+
+      function chipLabel(target) {
+        if (!target) {
+          return "everyone";
+        }
+
+        return target === userId ? `${target} (you)` : target;
+      }
+
+      function selectTarget(target) {
+        stopTyping();
+        toUserIdInput.value = target;
+        renderUsers();
+        textInput.focus();
+      }
+
+      function renderUsers() {
+        const selected = toUserIdInput.value.trim();
+
+        users.replaceChildren(
+          ...["", ...onlineUserIds].map((target) => {
+            const chip = document.createElement("button");
+
+            chip.type = "button";
+            chip.className = `user${target === selected ? " selected" : ""}`;
+            chip.textContent = chipLabel(target);
+            chip.addEventListener("click", () => selectTarget(target));
+
+            return chip;
+          }),
+        );
       }
 
       function typingPayload(toUserId) {
@@ -305,7 +366,10 @@
       textInput.addEventListener("input", startTyping);
 
       // switching recipient mid-sentence: tell the old audience we stopped
-      toUserIdInput.addEventListener("input", stopTyping);
+      toUserIdInput.addEventListener("input", () => {
+        stopTyping();
+        renderUsers();
+      });
 
       sendForm.addEventListener("submit", (event) => {
         event.preventDefault();
@@ -338,6 +402,11 @@
         const sender = isPrivate ? `${fromUserId} (private)` : fromUserId;
 
         addMessage(sender, text, "in", isPrivate);
+      });
+
+      socket.on("users:update", ({ userIds }) => {
+        onlineUserIds = userIds;
+        renderUsers();
       });
 
       socket.on("typing:update", ({ fromUserId, isTyping }) => {

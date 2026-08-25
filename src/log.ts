@@ -14,6 +14,9 @@ export const log = {
   joined: (userId: string, socketId: string): void =>
     write("join", `${userId} joined as ${socketId}`),
 
+  online: (userIds: string[]): void =>
+    write("online", userIds.length ? userIds.join(", ") : "nobody"),
+
   published: (fromUserId: string, audience: number): void =>
     write("public", `${fromUserId} -> everyone (${audience} listening)`),
 
