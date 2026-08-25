@@ -2,6 +2,7 @@ import express from "express";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { Server } from "socket.io";
+import { log } from "./log";
 import {
   ClientToServerEvents,
   InterServerEvents,
@@ -9,9 +10,12 @@ import {
   SocketData,
 } from "./events";
 
+const PUBLIC_ROOM = "room:public";
+
+const userRoom = (userId: string): string => `user:${userId}`;
+
 const app = express();
 const httpServer = createServer(app);
-const onlineUsers = new Map<string, string>();
 
 const io = new Server<
   ClientToServerEvents,
@@ -27,36 +31,56 @@ const io = new Server<
 app.use(express.static(join(__dirname, "..", "public")));
 
 io.on("connection", (socket) => {
-  console.log(`socket connected: ${socket.id}`);
+  log.connected(socket.id);
 
   socket.on("user:join", ({ userId }) => {
     socket.data.userId = userId;
-    onlineUsers.set(userId, socket.id);
+    socket.join([userRoom(userId), PUBLIC_ROOM]);
 
-    console.log(`${userId} joined`);
+    log.joined(userId, socket.id);
   });
 
-  socket.on("message:send", ({ toUserId, text }, acknowledge) => {
+  socket.on("message:send", async ({ toUserId, text }, acknowledge) => {
     const fromUserId = socket.data.userId;
 
+    const reject = (who: string, error: string): void => {
+      log.rejected(who, error);
+      acknowledge({ ok: false, error });
+    };
+
     if (!fromUserId) {
-      acknowledge({ ok: false, error: "you have not joined yet" });
+      reject(socket.id, "you have not joined yet");
       return;
     }
 
-    const toSocketId = onlineUsers.get(toUserId);
+    if (!toUserId) {
+      const audience = await io.in(PUBLIC_ROOM).fetchSockets();
 
-    if (!toSocketId) {
-      acknowledge({ ok: false, error: `${toUserId} is not online` });
+      socket.to(PUBLIC_ROOM).emit("message:receive", {
+        scope: "public",
+        fromUserId,
+        text,
+      });
+
+      log.published(fromUserId, audience.length - 1);
+      acknowledge({ ok: true });
       return;
     }
 
-    io.to(toSocketId).emit("message:receive", {
+    const recipients = await io.in(userRoom(toUserId)).fetchSockets();
+
+    if (recipients.length === 0) {
+      reject(fromUserId, `${toUserId} is not online`);
+      return;
+    }
+
+    io.to(userRoom(toUserId)).emit("message:receive", {
+      scope: "private",
       fromUserId,
-      toUserId,
       text,
     });
 
+    log.delivered(fromUserId, toUserId);
     acknowledge({ ok: true });
   });
 
@@ -64,16 +88,15 @@ io.on("connection", (socket) => {
     const userId = socket.data.userId;
 
     if (userId) {
-      onlineUsers.delete(userId);
-      console.log(`${userId} left`);
+      log.left(userId);
     }
 
-    console.log(`socket disconnected: ${socket.id}`);
+    log.disconnected(socket.id);
   });
 });
 
 const port = 3100;
 
 httpServer.listen(port, () => {
-  console.log(`server listening on http://localhost:${port}`);
+  log.listening(port);
 });

@@ -1,6 +1,8 @@
-type MessagePayload = {
+export type MessageScope = "public" | "private";
+
+export type IncomingMessage = {
+  scope: MessageScope;
   fromUserId: string;
-  toUserId: string;
   text: string;
 };
 
@@ -10,7 +12,7 @@ export type SendResult =
 
 export type ServerToClientEvents = {
   "message:receive": (
-      payload: MessagePayload
+      message: IncomingMessage
   ) => void;
 };
 
@@ -21,7 +23,7 @@ export type ClientToServerEvents = {
       }) => void;
   "message:send": (
       payload: {
-        toUserId: string;
+        toUserId?: string;
         text: string
       },
       acknowledge: (result: SendResult) => void

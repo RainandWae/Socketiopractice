@@ -104,6 +104,10 @@
         margin-left: auto;
       }
 
+      .msg.private {
+        border-left-width: 6px;
+      }
+
       .msg.out.failed {
         background: #ffffff;
         color: #000000;
@@ -151,7 +155,7 @@
         <section>
           <form id="send-form">
             <div class="row" style="margin-bottom: 12px">
-              <input id="to-user-id" placeholder="recipient user id" autocomplete="off" required />
+              <input id="to-user-id" placeholder="recipient user id (blank = everyone)" autocomplete="off" />
             </div>
             <div class="row">
               <input id="text" placeholder="message" autocomplete="off" required />
@@ -183,9 +187,9 @@
         log.scrollTop = log.scrollHeight;
       }
 
-      function addMessage(who, text, direction) {
+      function addMessage(who, text, direction, isPrivate = false) {
         const message = document.createElement("div");
-        message.className = `msg ${direction}`;
+        message.className = `msg ${direction}${isPrivate ? " private" : ""}`;
 
         const label = document.createElement("span");
         label.className = "who";
@@ -237,13 +241,15 @@
         const toUserId = toUserIdInput.value.trim();
         const text = textInput.value.trim();
 
-        if (!toUserId || !text) {
+        if (!text) {
           return;
         }
 
-        const message = addMessage(`to ${toUserId}`, text, "out");
+        const payload = toUserId ? { toUserId, text } : { text };
+        const label = toUserId ? `to ${toUserId}` : "to everyone";
+        const message = addMessage(label, text, "out", Boolean(toUserId));
 
-        socket.emit("message:send", { toUserId, text }, (result) => {
+        socket.emit("message:send", payload, (result) => {
           if (!result.ok) {
             markFailed(message, result.error);
           }
@@ -253,8 +259,11 @@
         textInput.focus();
       });
 
-      socket.on("message:receive", ({ fromUserId, text }) => {
-        addMessage(fromUserId, text, "in");
+      socket.on("message:receive", ({ scope, fromUserId, text }) => {
+        const isPrivate = scope === "private";
+        const sender = isPrivate ? `${fromUserId} (private)` : fromUserId;
+
+        addMessage(sender, text, "in", isPrivate);
       });
 
       socket.on("connect", () => {
