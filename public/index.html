@@ -177,6 +177,8 @@
       </header>
 
       <section id="join">
+        <p id="join-error" class="note hidden"></p>
+
         <form class="row" id="join-form">
           <input id="user-id" placeholder="your user id" autocomplete="off" required />
           <button type="submit">JOIN</button>
@@ -213,10 +215,13 @@
       const joinForm = document.getElementById("join-form");
       const sendForm = document.getElementById("send-form");
       const userIdInput = document.getElementById("user-id");
+      const joinError = document.getElementById("join-error");
       const toUserIdInput = document.getElementById("to-user-id");
       const textInput = document.getElementById("text");
       const typing = document.getElementById("typing");
       const users = document.getElementById("users");
+
+      const CLIENT_ID_KEY = "socketio-practice-client-id";
 
       const TYPING_STOP_DELAY = 1500;
       const TYPING_EXPIRY = 3000;
@@ -224,6 +229,7 @@
       const typists = new Map();
 
       let userId = null;
+      let cachedClientId = null;
       let onlineUserIds = [];
       let typingTimer = null;
       let announcedTo = null;
@@ -261,6 +267,40 @@
 
         message.classList.add("failed");
         message.append(reason);
+      }
+
+      function clientId() {
+        if (cachedClientId) {
+          return cachedClientId;
+        }
+
+        try {
+          cachedClientId = localStorage.getItem(CLIENT_ID_KEY);
+
+          if (!cachedClientId) {
+            cachedClientId = crypto.randomUUID();
+            localStorage.setItem(CLIENT_ID_KEY, cachedClientId);
+          }
+        } catch {
+          // storage blocked: fall back to an id that lives only in this tab
+          cachedClientId = crypto.randomUUID();
+        }
+
+        return cachedClientId;
+      }
+
+      function showJoinError(error) {
+        joinError.textContent = error;
+        joinError.classList.toggle("hidden", !error);
+      }
+
+      function enterChat() {
+        showJoinError("");
+        join.classList.add("hidden");
+        chat.classList.remove("hidden");
+        status.textContent = `ONLINE / ${userId}`;
+        addNote(`joined as ${userId}`);
+        toUserIdInput.focus();
       }
 
       function chipLabel(target) {
@@ -348,19 +388,21 @@
       joinForm.addEventListener("submit", (event) => {
         event.preventDefault();
 
-        userId = userIdInput.value.trim();
+        const name = userIdInput.value.trim();
 
-        if (!userId) {
+        if (!name) {
           return;
         }
 
-        socket.emit("user:join", { userId });
+        socket.emit("user:join", { userId: name, clientId: clientId() }, (result) => {
+          if (!result.ok) {
+            showJoinError(result.error);
+            return;
+          }
 
-        join.classList.add("hidden");
-        chat.classList.remove("hidden");
-        status.textContent = `ONLINE / ${userId}`;
-        addNote(`joined as ${userId}`);
-        toUserIdInput.focus();
+          userId = name;
+          enterChat();
+        });
       });
 
       textInput.addEventListener("input", startTyping);
@@ -419,9 +461,15 @@
           return;
         }
 
-        socket.emit("user:join", { userId });
-        status.textContent = `ONLINE / ${userId}`;
-        addNote("reconnected");
+        socket.emit("user:join", { userId, clientId: clientId() }, (result) => {
+          if (!result.ok) {
+            addNote(`could not rejoin: ${result.error}`);
+            return;
+          }
+
+          status.textContent = `ONLINE / ${userId}`;
+          addNote("reconnected");
+        });
       });
 
       socket.on("disconnect", () => {

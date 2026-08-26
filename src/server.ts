@@ -6,13 +6,24 @@ import { log } from "./log";
 import {
   ClientToServerEvents,
   InterServerEvents,
+  Result,
   ServerToClientEvents,
   SocketData,
 } from "./events";
 
 const PUBLIC_ROOM = "room:public";
+const NAME_PATTERN = /^[a-zA-Z0-9_-]{1,20}$/;
 
 const userRoom = (userId: string): string => `user:${userId}`;
+
+const reject = (
+  acknowledge: (result: Result) => void,
+  who: string,
+  error: string,
+): void => {
+  log.rejected(who, error);
+  acknowledge({ ok: false, error });
+};
 
 const app = express();
 const httpServer = createServer(app);
@@ -66,24 +77,35 @@ io.on("connection", (socket) => {
     log.typing(fromUserId, toUserId, isTyping);
   };
 
-  socket.on("user:join", async ({ userId }) => {
-    socket.data.userId = userId;
-    await socket.join([userRoom(userId), PUBLIC_ROOM]);
+  socket.on("user:join", async ({ userId, clientId }, acknowledge) => {
+    const name = userId.trim();
 
-    log.joined(userId, socket.id);
+    if (!NAME_PATTERN.test(name)) {
+      reject(acknowledge, socket.id, "name must be 1-20 letters, digits, - or _");
+      return;
+    }
+
+    const holders = await io.in(userRoom(name)).fetchSockets();
+
+    if (holders.some((remote) => remote.data.clientId !== clientId)) {
+      reject(acknowledge, socket.id, `${name} is already taken`);
+      return;
+    }
+
+    socket.data.userId = name;
+    socket.data.clientId = clientId;
+    await socket.join([userRoom(name), PUBLIC_ROOM]);
+
+    log.joined(name, socket.id);
+    acknowledge({ ok: true });
     await broadcastPresence();
   });
 
   socket.on("message:send", async ({ toUserId, text }, acknowledge) => {
     const fromUserId = socket.data.userId;
 
-    const reject = (who: string, error: string): void => {
-      log.rejected(who, error);
-      acknowledge({ ok: false, error });
-    };
-
     if (!fromUserId) {
-      reject(socket.id, "you have not joined yet");
+      reject(acknowledge, socket.id, "you have not joined yet");
       return;
     }
 
@@ -104,7 +126,7 @@ io.on("connection", (socket) => {
     const recipients = await io.in(userRoom(toUserId)).fetchSockets();
 
     if (recipients.length === 0) {
-      reject(fromUserId, `${toUserId} is not online`);
+      reject(acknowledge, fromUserId, `${toUserId} is not online`);
       return;
     }
 

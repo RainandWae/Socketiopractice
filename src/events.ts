@@ -6,7 +6,7 @@ export type IncomingMessage = {
   text: string;
 };
 
-export type SendResult =
+export type Result =
   | { ok: true }
   | { ok: false; error: string };
 
@@ -28,14 +28,17 @@ export type ServerToClientEvents = {
 export type ClientToServerEvents = {
   "user:join": (
       payload: {
-        userId: string
-      }) => void;
+        userId: string;
+        clientId: string
+      },
+      acknowledge: (result: Result) => void
+  ) => void;
   "message:send": (
       payload: {
         toUserId?: string;
         text: string
       },
-      acknowledge: (result: SendResult) => void
+      acknowledge: (result: Result) => void
   ) => void;
   "typing:start": (
       payload: {
@@ -51,4 +54,5 @@ export type InterServerEvents = Record<string, never>;
 
 export type SocketData = {
   userId?: string;
+  clientId?: string;
 };
